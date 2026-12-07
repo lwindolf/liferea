@@ -451,6 +451,11 @@ item_list_title_alignment (gchar *title)
 		title, title[0], title[1], title[2], pango_find_base_dir (title, -1)); */
 	int txt_direction = common_find_base_dir (title, -1);
   	int app_direction = gtk_widget_get_default_direction ();
+	/* Direction-neutral strings (e.g. numbers only) are aligned
+	   to the leading edge, following the default text direction. */
+	if (txt_direction == PANGO_DIRECTION_NEUTRAL)
+		return 0.;
+
 	if ((txt_direction == PANGO_DIRECTION_LTR &&
 	     app_direction == GTK_TEXT_DIR_LTR) ||
 	    (txt_direction == PANGO_DIRECTION_RTL &&
