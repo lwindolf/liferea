@@ -74,6 +74,26 @@ function debug(text, obj) {
 			console.log(text);
 }
 
+function ensureOuterParagraph(container) {
+	if (!container)
+		return;
+
+	const contentNodes = Array.from(container.childNodes).filter((node) =>
+		!(node.nodeType === Node.TEXT_NODE && node.textContent.trim() === "")
+	);
+
+	if (contentNodes.length === 1 &&
+		contentNodes[0].nodeType === Node.ELEMENT_NODE &&
+		contentNodes[0].tagName.toLowerCase() === "p")
+		return;
+
+	const outerParagraph = document.createElement("p");
+	while (container.firstChild)
+		outerParagraph.appendChild(container.firstChild);
+
+	container.appendChild(outerParagraph);
+}
+
 function parse_opml(blogrollData) {
 	try {
 		const parser = new DOMParser();
@@ -138,6 +158,8 @@ async function load_node(data, baseURL, direction) {
 			copyright		: metadata_get(node, "copyright"),
 			description		: metadata_get(node, "description"),
 			homepage		: metadata_get(node, "homepage"),
+			imageUrl		: metadata_get(node, "imageUrl"),
+			categories		: node.metadata?.filter((m) => m.category).map((m) => m.category),
 			blogroll		: metadata_get(node, "blogroll"),
 			blogrollData		: blogrollParsed
 		});
@@ -155,6 +177,23 @@ async function load_node(data, baseURL, direction) {
 	}
 }
 
+// Get largest image (by width) that fits window width, or use first one
+function findLargestImage(imgEnclosures) {
+	let bestImg = imgEnclosures[0];
+	let maxWidth = 0;
+	const windowWidth = window.innerWidth;
+	
+	for (let enclosure of imgEnclosures) {
+		console.log(`Checking enclosure ${enclosure.url} with width ${enclosure.width} against window width ${windowWidth}`);
+		if(enclosure.width <= windowWidth && enclosure.width > maxWidth) {
+			console.log(`Enclosure ${enclosure.url} is the new best image with width ${enclosure.width}`);
+			maxWidth = enclosure.width;
+			bestImg = enclosure;
+		}
+	}
+	return bestImg.url;
+}
+
 async function load_item(data, baseURL, direction) {
 	try {
 		if(window.hookPreItemRendering) {
@@ -167,6 +206,7 @@ async function load_item(data, baseURL, direction) {
 	try {
 		const item = JSON.parse(decodeURIComponent(data));
 		const richContent = metadata_get(item, "richContent");
+		const enclosures = item.metadata.filter((m) => m.enclosure).map((m) => m.enclosure);
 		let title = item.title;
 		let article;
 		let debugfooter = `<hr/>DEBUG: item_id=${item?.id} `;
@@ -209,25 +249,31 @@ async function load_item(data, baseURL, direction) {
 			via			: metadata_get(item, "via"),
 			slashSection		: metadata_get(item, "slashSection"),
 			slashDepartment		: metadata_get(item, "slashDepartment"),
+			slashComments		: metadata_get(item, "slashComments"),
+			mediaFavourites		: metadata_get(item, "mediaFavourites"),
+			mediastarRatingcount	: metadata_get(item, "mediastarRatingcount"),
+			mediastarRatingavg	: metadata_get(item, "mediastarRatingavg"),
 			categories		: item.metadata.filter((m) => m.category).map((m) => m.category),
-			videos			: item.enclosures.filter((enclosure) => enclosure.mime?.startsWith('video/')),
-			audios			: item.enclosures.filter((enclosure) => enclosure.mime?.startsWith('audio/'))
+			videos			: enclosures.filter((m) => m.mime?.startsWith('video/')),
+			audios			: enclosures.filter((m) => m.mime?.startsWith('audio/')),
 			// FIXME: use this too
 			/*let related		= metadata_get(item, "related");
-			let point		= metadata_get(item, "point");
-			let mediaviews	= metadata_get(item, "mediaviews");
-			let ratingavg	= metadata_get(item, "mediastarRatingavg");
-			let ratingmax	= metadata_get(item, "mediastarRatingMax");
-			let gravatar	= metadata_get(item, "gravatar");*/
+			let point		= metadata_get(item, "point");*/
 		});
+
+		// Depending on whether the content comes out of Readability or not,
+		// we might have an outer <p> or not. For proper margin we always 
+		// want one...
+		ensureOuterParagraph(document.getElementById('description'));
 
 		// Title duplicate elimination:
 		// Check if there is an element which contains exactly the text from item.title
 		let el = Array.from(document.getElementById('content').querySelectorAll('*')).find(el => el.textContent.trim() === item.title);
 		if (el) {
 			let innermost = el;
-			while (innermost.children.length > 0) {
-				innermost = Array.from(innermost.children).find(child => child.textContent.trim() === item.title) || innermost;
+			let child;
+			while ((child = Array.from(innermost.children).find(c => c.textContent.trim() === item.title))) {
+				innermost = child;
 			}
 			innermost.remove();
 			debugfooter += " titleDuplicateRemove";
@@ -235,22 +281,31 @@ async function load_item(data, baseURL, direction) {
 
 		// If there are no images in the description let's present a single suitable image
 		// from possible metadata keys in the following priority order
-		// 1.) first "media" [type=image/...]
+		// 1.) first "media" enclosure [type=image/...]
 		// 2.) "thumbnail"
 		// 3.) "gravatar"
+		// 4.) first "media" enclosure with no type
 		if (document.querySelectorAll('img').length == 0) {
 			let imgUrl, imgAlt;
 
-			const imgEnclosures = item.enclosures.filter((enclosure) => enclosure.mime?.startsWith('image/'));
-			if(imgEnclosures.length > 0) {
-				imgUrl = imgEnclosures[0].url;
+			// 1.
+			const imgEnclosures = enclosures.filter((enclosure) => enclosure.mime?.startsWith('image/'));
+			if(imgEnclosures.length > 0) {				
+				imgUrl = findLargestImage(imgEnclosures);
 			}
+			// 2.
 			if(!imgUrl) {
 				imgUrl = metadata_get(item, "mediathumbnail");
 				imgAlt = metadata_get(item, "mediadescription");
 			}
+			// 3.
 			if(!imgUrl) {
 				imgUrl = metadata_get(item, "gravatar");
+			}
+			// 4.
+			const imgEnclosuresNoMime = enclosures.filter((enclosure) => !enclosure.mime);
+			if(imgEnclosuresNoMime.length > 0) {
+				imgUrl = findLargestImage(imgEnclosuresNoMime);
 			}
 
 			if(imgUrl) {
@@ -294,6 +349,18 @@ async function load_item(data, baseURL, direction) {
 
 		contentCleanup ();
 
+		// Content scraping sometimes produces thumbnail images as wide as the window, which look really bad. 
+		// So for each image check size after loading and reduce size if larger than actual image size
+		document.querySelectorAll('img').forEach((img) => {
+			img.addEventListener('load', () => {
+				if(img.naturalWidth < img.width || img.naturalHeight < img.height) {
+					img.width = img.naturalWidth;
+					img.height = img.naturalHeight;
+					debugfooter += " resizedImage";
+				}
+			});
+		});
+
 		if(window.debugflags > 0)
 			document.body.innerHTML += debugfooter + '<pre>' + escapeHTML(JSON.stringify(item, null, 2)) + '</pre>';
 
@@ -335,7 +402,7 @@ function contentCleanup() {
 			if(!viewbox)
 				return;
 
-			const size = viewbox.split(/\s+/);
+			const size = viewbox.split(/\s+/).map(Number);
 			if(size.length != 4)
 				return;
 
@@ -350,9 +417,11 @@ function contentCleanup() {
 			el.heigth = size[3] - size[1];
 		});
 
-	// Drop empty elements (to get rid of empty picture/video/iframe divs)
+	// Drop empty media wrappers (to get rid of empty picture/video/object/iframe wrappers)
+	// This is to drop empty elements caused by content extraction / disabled JS
+	// preventing dynamic insertion used by some CMS
 	document.getElementById('content')
-		.querySelectorAll(":only-child")
+		.querySelectorAll('picture:only-child, video:only-child, object:only-child, iframe:only-child')
 		.forEach((el) => {
 			if(el.innerHTML.length == 1)
 				el.parentNode.removeChild(el);

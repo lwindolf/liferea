@@ -129,7 +129,7 @@ strong, b {
 }
 
 a[href] {
-	color: var(--primary);
+  color: var(--primary);
 }
 
 div.item header h1 a:not(.missingTitle) {
@@ -251,6 +251,8 @@ img.gravatar {
 }
 .meta + .meta::before {
   content: "---";
+  margin-left: 0.2rem;
+  margin-right: 0.2rem;
 }
 
 .category {

@@ -53,6 +53,20 @@
                                                         {{/each}}
                                                 </span>
                                         {{/if}}
+                                        {{#if mediastarRatingcount}}
+                                        {{#if mediastarRatingavg}}
+                                                 <span class='meta'><_span>{{mediastarRatingavg}} ⭐ ({{mediastarRatingcount}} votes)</_span></span>
+                                        {{/if}}
+                                        {{/if}}
+                                        {{#if mediaViews}}
+                                                <span class='meta'><_span>{{mediaViews}} Views</_span></span>
+                                        {{/if}}
+                                        {{#if slashComments}}
+                                                <span class='meta'><_span>{{slashComments}} Comments</_span></span>
+                                        {{/if}}
+                                        {{#if mediaFavourites}}
+                                                <span class='meta'><_span>{{mediaFavourites}} Likes</_span></span>
+                                        {{/if}}
                                 </div>
                         </header>			
 
